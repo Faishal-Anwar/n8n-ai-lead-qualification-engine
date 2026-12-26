@@ -1,0 +1,95 @@
+{
+  "id": "leadops-error-handler-v1",
+  "name": "02 \u2014 Global Error Handler & Incident Alerting",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Dedicated Error Handler & Alerting\nCatches any unhandled exception across lead workflows, logs structured context to PostgreSQL, and dispatches instant SMTP / Slack / Telegram incident alerts.",
+        "height": 340,
+        "width": 920,
+        "color": 3
+      },
+      "id": "err-sticky-1",
+      "name": "Stage: Global Error Handler",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "err-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        220,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json || {};\nconst wf = data.workflow || {};\nconst exec = data.execution || {};\nconst err = exec.error || {};\nreturn [{\n  json: {\n    workflow_name: wf.name || 'AI Lead Qualification Engine',\n    execution_id: String(exec.id || 'unknown'),\n    failed_node: exec.lastNodeExecuted || 'Unknown Node',\n    error_message: err.message || 'Unhandled workflow error',\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "err-format",
+      "name": "Format Incident Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-app:8090/internal/log-error",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "err-log-alert",
+      "name": "Log Error & Dispatch Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Incident Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Incident Payload": {
+      "main": [
+        [
+          {
+            "node": "Log Error & Dispatch Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

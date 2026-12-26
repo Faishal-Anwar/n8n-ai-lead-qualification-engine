@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Lead Qualification & CRM Ops Console</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f1624;
+      --panel2: #141d2f;
+      --border: #1f2d47;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --emerald: #10b981;
+      --cyan: #38bdf8;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 12% 10%, rgba(16,185,129,.12), transparent 38%),
+                  radial-gradient(circle at 88% 15%, rgba(56,189,248,.10), transparent 36%), var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 28px 40px;
+    }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
+      padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+    }
+    .brand h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .pill {
+      font-size: 11.5px; padding: 5px 11px; border-radius: 999px;
+      background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.35); color: #6ee7b7;
+      text-decoration: none; font-weight: 600;
+    }
+    .pill.blue { background: rgba(56,189,248,.12); border-color: rgba(56,189,248,.35); color: #7dd3fc; }
+    .pill.amber { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.35); color: #fcd34d; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(6, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+    }
+    .kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .kpi .val { font-size: 24px; font-weight: 700; margin-top: 6px; }
+    .kpi.hot .val { color: var(--emerald); }
+    .kpi.cyan .val { color: var(--cyan); }
+    .kpi.amber .val { color: var(--amber); }
+    .kpi.rose .val { color: var(--rose); }
+    .main-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    button {
+      cursor: pointer; border: 1px solid var(--border); background: var(--panel2); color: var(--text);
+      padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; transition: .15s;
+    }
+    button:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    button.hot { background: rgba(16,185,129,.16); border-color: rgba(16,185,129,.45); color: #6ee7b7; }
+    button.warm { background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.42); color: #fcd34d; }
+    button.dup { background: rgba(168,85,247,.16); border-color: rgba(168,85,247,.42); color: #d8b4fe; }
+    button.err { background: rgba(244,63,94,.14); border-color: rgba(244,63,94,.42); color: #fda4af; }
+    pre.resp {
+      background: #050810; border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      font-size: 11.5px; color: #93c5fd; max-height: 170px; overflow: auto; white-space: pre-wrap;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    td { padding: 9px 6px; border-bottom: 1px solid rgba(31,45,71,.6); vertical-align: top; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700; }
+    .badge.HOT { background: rgba(16,185,129,.18); color: #34d399; border: 1px solid rgba(16,185,129,.4); }
+    .badge.WARM { background: rgba(245,158,11,.18); color: #fbbf24; border: 1px solid rgba(245,158,11,.4); }
+    .badge.COLD { background: rgba(148,163,184,.16); color: #cbd5e1; border: 1px solid rgba(148,163,184,.35); }
+    .bar-bg { width: 64px; height: 6px; background: #1e293b; border-radius: 99px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--emerald)); }
+    .feed-item { padding: 9px 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: 9px; margin-bottom: 8px; font-size: 12px; }
+    .feed-item .meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } .main-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <h1>AI Lead Qualification &amp; CRM Automation Engine</h1>
+      <p>Self-Hosted n8n (Docker) &middot; PostgreSQL Deduplication &middot; Schema-Validated AI Scoring &middot; Automated Follow-Up &amp; Error Alerting</p>
+    </div>
+    <div class="pills">
+      <span class="pill" id="llm-pill">Loading...</span>
+      <a class="pill blue" href="http://localhost:5680" target="_blank">Open n8n Canvas (:5680)</a>
+      <a class="pill amber" href="http://localhost:8026" target="_blank">Open Mailpit Inbox (:8026)</a>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div class="label">Total Unique Leads</div><div class="val" id="k-total">0</div></div>
+    <div class="kpi hot"><div class="label">HOT Leads (&ge;75)</div><div class="val" id="k-hot">0</div></div>
+    <div class="kpi amber"><div class="label">WARM Leads (45-74)</div><div class="val" id="k-warm">0</div></div>
+    <div class="kpi cyan"><div class="label">Avg ICP Score</div><div class="val" id="k-avg">0</div></div>
+    <div class="kpi"><div class="label">Duplicates Merged</div><div class="val" id="k-dup">0</div></div>
+    <div class="kpi hot"><div class="label">Qualified Pipeline</div><div class="val" id="k-pipe">$0</div></div>
+  </div>
+
+  <div class="card">
+    <h2><span>Live Webhook Simulator &rarr; POST /webhook/lead-intake</span><span style="font-size:11px;color:var(--muted)">Triggers live n8n workflow end-to-end</span></h2>
+    <div class="btn-row">
+      <button class="hot" onclick="sim('hot')">+ Send HOT Enterprise Lead</button>
+      <button class="warm" onclick="sim('warm')">+ Send WARM Agency Lead</button>
+      <button onclick="sim('cold')">+ Send COLD Freemail Lead</button>
+      <button class="dup" onclick="sim('dup')">+ Test Duplicate Guard</button>
+      <button class="err" onclick="sim('invalid')">+ Test Invalid Payload (400)</button>
+      <button onclick="refresh()">Refresh Data</button>
+    </div>
+    <pre class="resp" id="sim-out">Click any scenario above to fire a live webhook request through n8n...</pre>
+  </div>
+
+  <div class="main-grid">
+    <div class="card">
+      <h2><span>PostgreSQL CRM Leads</span><span style="font-size:11px;color:var(--muted)">Idempotent upsert + touch counter</span></h2>
+      <table>
+        <thead>
+          <tr><th>Lead / Company</th><th>Tier</th><th>ICP Score</th><th>Est. Value</th><th>Touches</th><th>Status</th></tr>
+        </thead>
+        <tbody id="leads-body"></tbody>
+      </table>
+    </div>
+    <div>
+      <div class="card">
+        <h2><span>Automated Emails &amp; Sales Alerts</span><span style="font-size:11px;color:var(--muted)">SMTP / Slack / Telegram</span></h2>
+        <div id="followups-body"></div>
+      </div>
+      <div class="card">
+        <h2><span>Error Handler Log</span><span style="font-size:11px;color:var(--muted)" id="err-badge">0 errors</span></h2>
+        <div id="errors-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const HOT_POOL = [
+      { full_name: "Sarah Lin", company: "CloudBridge Logistics", domain: "cloudbridge.io", role_title: "VP of Operations", budget_range: "$9,500", team_size: "50+ employees", source: "webflow_demo_form", message: "We are losing inbound leads daily and paying $580/mo on Zapier. Need self-hosted n8n with AI qualification ASAP this week." },
+      { full_name: "Daniel Park", company: "Nexus Health Clinics", domain: "nexusclinics.com", role_title: "Founder & CEO", budget_range: "$7,500", team_size: "25-50 employees", source: "typeform_audit", message: "Urgent: need to replace Make.com and route patient & B2B inquiries automatically into PostgreSQL + Slack alerts." },
+      { full_name: "Claire Moreau", company: "Horizon Freight Tech", domain: "horizonfreight.co", role_title: "CTO", budget_range: "$12,000", team_size: "100+ employees", source: "direct_enterprise", message: "Looking to migrate 14 Zapier workflows to Docker n8n immediately with strict schema validation and zero duplicates." }
+    ];
+    const WARM_POOL = [
+      { full_name: "Liam Brooks", company: "Pulse Digital Agency", domain: "pulsedigital.co", role_title: "Operations Manager", budget_range: "$2,500", team_size: "10-20 employees", source: "linkedin_inbound", message: "Looking to automate our client onboarding and weekly CRM reporting next month using n8n." },
+      { full_name: "Hannah Patel", company: "ScaleCraft Media", domain: "scalecraft.io", role_title: "Marketing Lead", budget_range: "$3,200", team_size: "10-20 employees", source: "website_contact", message: "Interested in automating our inbound lead routing and HubSpot sync over the next month." }
+    ];
+    let runSeq = Math.floor(Date.now() / 1000) % 1000;
+    let lastHotLead = {
+      full_name: "Elena Rostova",
+      email: "elena.rostova@apexlogistics.io",
+      company: "Apex Logistics",
+      role_title: "VP of Operations",
+      budget_range: "$8,000 - $12,000",
+      team_size: "50+ employees",
+      source: "facebook_lead_ad",
+      message: "Submitted a second inquiry from mobile ad."
+    };
+
+    function buildPayload(key) {
+      runSeq += 1;
+      if (key === "hot") {
+        const p = HOT_POOL[runSeq % HOT_POOL.length];
+        const slug = p.full_name.toLowerCase().replace(/\s+/g, ".");
+        const lead = { ...p, email: `${slug}.${runSeq}@${p.domain}` };
+        lastHotLead = { ...lead, email: lead.email.toUpperCase(), source: "facebook_lead_ad", message: "Second form submission from mobile ad (duplicate test)." };
+        return lead;
+      }
+      if (key === "warm") {
+        const p = WARM_POOL[runSeq % WARM_POOL.length];
+        const slug = p.full_name.toLowerCase().replace(/\s+/g, ".");
+        return { ...p, email: `${slug}.${runSeq}@${p.domain}` };
+      }
+      if (key === "cold") {
+        return {
+          full_name: "Alex Visitor #" + runSeq,
+          email: `alex.visitor.${runSeq}@gmail.com`,
+          company: "",
+          role_title: "Student",
+          budget_range: "$0",
+          team_size: "1",
+          source: "blog_newsletter",
+          message: "Just browsing free AI automation templates."
+        };
+      }
+      if (key === "dup") return lastHotLead;
+      return { full_name: "Bot Spam", email: "not-a-valid-email", message: "bad payload" };
+    }
+
+    async function sim(key) {
+      const out = document.getElementById("sim-out");
+      out.textContent = "Sending " + key.toUpperCase() + " payload to n8n webhook...";
+      const res = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildPayload(key))
+      });
+      const data = await res.json();
+      out.textContent = JSON.stringify(data, null, 2);
+      await refresh();
+    }
+
+    async function refresh() {
+      const res = await fetch("/api/overview");
+      const d = await res.json();
+      document.getElementById("llm-pill").textContent = "Scorer: " + d.llm_mode;
+      document.getElementById("k-total").textContent = d.stats.total_leads;
+      document.getElementById("k-hot").textContent = d.stats.hot_leads;
+      document.getElementById("k-warm").textContent = d.stats.warm_leads;
+      document.getElementById("k-avg").textContent = d.stats.avg_score + "/100";
+      document.getElementById("k-dup").textContent = d.stats.duplicates_prevented;
+      document.getElementById("k-pipe").textContent = "$" + Number(d.stats.pipeline_value).toLocaleString();
+      document.getElementById("err-badge").textContent = d.stats.error_count + " logged";
+
+      const lb = document.getElementById("leads-body");
+      lb.innerHTML = d.leads.length ? d.leads.map(l => `
+        <tr>
+          <td><strong>${l.full_name}</strong><div style="color:var(--muted);font-size:11px">${l.company || "—"} &middot; ${l.email}</div></td>
+          <td><span class="badge ${l.tier}">${l.tier}</span></td>
+          <td><span class="bar-bg"><span class="bar-fill" style="width:${l.icp_score}%"></span></span><strong>${l.icp_score}</strong></td>
+          <td>$${Number(l.estimated_deal_value).toLocaleString()}</td>
+          <td>${l.touch_count}x</td>
+          <td style="color:var(--muted)">${l.status}</td>
+        </tr>`).join("") : `<tr><td colspan="6" style="color:var(--muted)">No leads yet — click a simulator button above.</td></tr>`;
+
+      const fb = document.getElementById("followups-body");
+      fb.innerHTML = d.follow_ups.length ? d.follow_ups.map(f => `
+        <div class="feed-item">
+          <div><span class="badge ${f.tier}">${f.action_type}</span> <strong>${f.subject || ""}</strong></div>
+          <div class="meta">${f.company || f.email} &middot; Status: ${f.status}${f.sla_minutes ? " &middot; SLA: " + f.sla_minutes + "m" : ""}</div>
+        </div>`).join("") : `<div style="color:var(--muted);font-size:12px">No actions dispatched yet.</div>`;
+
+      const eb = document.getElementById("errors-body");
+      eb.innerHTML = d.errors.length ? d.errors.map(e => `
+        <div class="feed-item" style="border-color:rgba(244,63,94,.4)">
+          <strong style="color:#fda4af">${e.workflow_name} &middot; ${e.failed_node}</strong>
+          <div class="meta">${e.error_message} &middot; Alert sent: ${e.alert_sent}</div>
+        </div>`).join("") : `<div style="color:var(--emerald);font-size:12px">All executions healthy — 0 workflow errors.</div>`;
+    }
+
+    refresh();
+  </script>
+</body>
+</html>

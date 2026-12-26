@@ -1,0 +1,670 @@
+{
+  "id": "leadops-main-pipeline-v1",
+  "name": "01 \u2014 AI Lead Intake, Qualification & CRM Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Intake, Validation & Dedup Guard\nWebhook trigger \u2192 strict email/field validation \u2192 PostgreSQL idempotency check prevents duplicate CRM contacts across forms & ads.",
+        "height": 560,
+        "width": 1060,
+        "color": 5
+      },
+      "id": "st-1",
+      "name": "Stage 1: Intake & Dedup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        120,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. AI Qualification & Deterministic Gate\nScores ICP fit (0\u2013100), extracts urgency & deal value, drafts personalized outreach, then validates strict JSON schema & score thresholds.",
+        "height": 560,
+        "width": 820,
+        "color": 4
+      },
+      "id": "st-2",
+      "name": "Stage 2: AI Qualification",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1220,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. PostgreSQL CRM Upsert & Tier Router\nAtomic upsert into PostgreSQL CRM (+ optional HubSpot/Sheets mirror), then routes leads into HOT (\u226575), WARM (45\u201374), or COLD (<45) tracks.",
+        "height": 560,
+        "width": 620,
+        "color": 6
+      },
+      "id": "st-3",
+      "name": "Stage 3: CRM & Routing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Tiered Actions, Alerts & JSON Response\nHOT: instant email + Slack/Telegram/SMTP alert (15m SLA). WARM: value email + 48h follow-up. COLD: quiet nurture log. Returns structured HTTP JSON.",
+        "height": 560,
+        "width": 900,
+        "color": 2
+      },
+      "id": "st-4",
+      "name": "Stage 4: Actions & Response",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2740,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "n-webhook",
+      "name": "Webhook: Lead Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "lead-intake-v1",
+      "position": [
+        180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json || {};\nconst body = (raw.body && typeof raw.body === 'object') ? raw.body : raw;\n\nconst email = String(body.email || '').trim().toLowerCase();\nconst fullName = String(body.full_name || body.name || '').trim();\nconst company = String(body.company || '').trim();\nconst roleTitle = String(body.role_title || body.role || '').trim();\nconst phone = String(body.phone || '').trim();\nconst source = String(body.source || 'web_form').trim().toLowerCase();\nconst budgetRange = String(body.budget_range || body.budget || '').trim();\nconst teamSize = String(body.team_size || '').trim();\nconst message = String(body.message || '').trim();\n\nconst emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/;\nconst isValid = emailRegex.test(email) && fullName.length >= 2;\nconst domain = isValid ? email.split('@')[1] : '';\nconst freemail = ['gmail.com','yahoo.com','hotmail.com','outlook.com','icloud.com','proton.me','protonmail.com'];\n\nreturn [{\n  json: {\n    valid: isValid,\n    validation_error: isValid ? null : 'Missing or invalid email / full_name',\n    received_at: new Date().toISOString(),\n    lead: {\n      email,\n      full_name: fullName,\n      company,\n      company_domain: domain,\n      is_corporate_email: isValid && !freemail.includes(domain),\n      role_title: roleTitle,\n      phone,\n      source,\n      budget_range: budgetRange,\n      team_size: teamSize,\n      message\n    }\n  }\n}];"
+      },
+      "id": "n-sanitize",
+      "name": "Sanitize & Validate Schema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-if-valid",
+      "name": "Valid Payload?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'rejected', error: $json.validation_error }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "n-resp-400",
+      "name": "Respond 400 Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-app:8090/internal/dedup-check",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ email: $json.lead.email, company_domain: $json.lead.company_domain, source: $json.lead.source, message: $json.lead.message }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "n-dedup",
+      "name": "PostgreSQL Dedup Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-dup",
+              "leftValue": "={{ $json.is_duplicate }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n-if-dup",
+      "name": "Duplicate Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'deduplicated', deduplicated: true, lead_id: $json.existing_lead.id, tier: $json.existing_lead.tier, icp_score: $json.existing_lead.icp_score, touch_count: $json.existing_lead.touch_count, message: 'Existing CRM contact updated; duplicate creation prevented.' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "n-resp-dup",
+      "name": "Respond 200 Deduplicated",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-app:8090/internal/ai-qualify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Sanitize & Validate Schema').first().json.lead) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "n-ai-qualify",
+      "name": "AI Lead Qualification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Sanitize & Validate Schema').first().json.lead;\nconst ai = $input.first().json || {};\n\nlet score = Number(ai.icp_score);\nif (!Number.isFinite(score)) score = 25;\nscore = Math.max(0, Math.min(100, Math.round(score)));\n\nconst tier = score >= 75 ? 'HOT' : (score >= 45 ? 'WARM' : 'COLD');\nconst urgency = ['HIGH', 'MEDIUM', 'LOW'].includes(String(ai.urgency || '').toUpperCase())\n  ? String(ai.urgency).toUpperCase()\n  : (tier === 'HOT' ? 'HIGH' : 'MEDIUM');\n\nreturn [{\n  json: {\n    ...lead,\n    icp_score: score,\n    tier,\n    urgency,\n    estimated_deal_value: Math.max(0, Math.round(Number(ai.estimated_deal_value) || 0)),\n    ai_summary: String(ai.ai_summary || `${tier} lead (${score}/100)`).slice(0, 400),\n    recommended_angle: String(ai.recommended_angle || '').slice(0, 400),\n    personalized_subject: String(ai.personalized_subject || `Following up on your inquiry`).slice(0, 200),\n    personalized_email_body: String(ai.personalized_email_body || '').slice(0, 2000),\n    scoring_mode: String(ai.scoring_mode || 'deterministic_fallback')\n  }\n}];"
+      },
+      "id": "n-schema-gate",
+      "name": "Deterministic Schema Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-app:8090/internal/crm-upsert",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "n-crm-upsert",
+      "name": "Upsert PostgreSQL CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2120,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const qualified = $('Deterministic Schema Gate').first().json;\nconst crm = $input.first().json || {};\nconst saved = crm.lead || {};\nreturn [{\n  json: {\n    ...qualified,\n    lead_id: saved.id,\n    status: saved.status,\n    touch_count: saved.touch_count || 1,\n    external_crm_mirrored: Boolean(crm.external_crm_mirrored)\n  }\n}];"
+      },
+      "id": "n-merge-crm",
+      "name": "Attach CRM Lead ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "r-hot",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "HOT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "HOT"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "r-warm",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "WARM",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "WARM"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "n-tier-switch",
+      "name": "Route by ICP Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2540,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-app:8090/internal/send-email",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ lead_id: $json.lead_id, to_email: $json.email, subject: $json.personalized_subject, body: $json.personalized_email_body, tier: 'HOT', sla_minutes: 15 }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "n-hot-email",
+      "name": "HOT: Send Personalized Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2820,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-app:8090/internal/send-alert",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Attach CRM Lead ID').first().json) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "n-hot-alert",
+      "name": "HOT: Instant Sales Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'processed', deduplicated: false, lead_id: $('Attach CRM Lead ID').first().json.lead_id, tier: 'HOT', icp_score: $('Attach CRM Lead ID').first().json.icp_score, estimated_deal_value: $('Attach CRM Lead ID').first().json.estimated_deal_value, actions: ['crm_upserted', 'personalized_email_sent', 'sales_hot_alert_dispatched'] }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "n-resp-hot",
+      "name": "Respond 200 HOT",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3360,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-app:8090/internal/send-email",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ lead_id: $json.lead_id, to_email: $json.email, subject: $json.personalized_subject, body: $json.personalized_email_body, tier: 'WARM', sla_minutes: 120 }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "n-warm-email",
+      "name": "WARM: Send Case-Study Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2820,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ops-app:8090/internal/schedule-followup",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ lead_id: $('Attach CRM Lead ID').first().json.lead_id, tier: 'WARM', delay_hours: 48, subject: '48h check-in: ' + $('Attach CRM Lead ID').first().json.company }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "n-warm-schedule",
+      "name": "WARM: Queue 48h Follow-Up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'processed', deduplicated: false, lead_id: $('Attach CRM Lead ID').first().json.lead_id, tier: 'WARM', icp_score: $('Attach CRM Lead ID').first().json.icp_score, estimated_deal_value: $('Attach CRM Lead ID').first().json.estimated_deal_value, actions: ['crm_upserted', 'case_study_email_sent', 'followup_48h_queued'] }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "n-resp-warm",
+      "name": "Respond 200 WARM",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3360,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'processed', deduplicated: false, lead_id: $json.lead_id, tier: 'COLD', icp_score: $json.icp_score, estimated_deal_value: $json.estimated_deal_value, actions: ['crm_nurture_logged'] }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "n-resp-cold",
+      "name": "Respond 200 COLD",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2820,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: Lead Intake": {
+      "main": [
+        [
+          {
+            "node": "Sanitize & Validate Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize & Validate Schema": {
+      "main": [
+        [
+          {
+            "node": "Valid Payload?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Payload?": {
+      "main": [
+        [
+          {
+            "node": "PostgreSQL Dedup Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PostgreSQL Dedup Check": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate Lead?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Deduplicated",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Lead Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Lead Qualification": {
+      "main": [
+        [
+          {
+            "node": "Deterministic Schema Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deterministic Schema Gate": {
+      "main": [
+        [
+          {
+            "node": "Upsert PostgreSQL CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert PostgreSQL CRM": {
+      "main": [
+        [
+          {
+            "node": "Attach CRM Lead ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach CRM Lead ID": {
+      "main": [
+        [
+          {
+            "node": "Route by ICP Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by ICP Tier": {
+      "main": [
+        [
+          {
+            "node": "HOT: Send Personalized Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WARM: Send Case-Study Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 200 COLD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HOT: Send Personalized Email": {
+      "main": [
+        [
+          {
+            "node": "HOT: Instant Sales Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HOT: Instant Sales Alert": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 HOT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WARM: Send Case-Study Email": {
+      "main": [
+        [
+          {
+            "node": "WARM: Queue 48h Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WARM: Queue 48h Follow-Up": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 WARM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "leadops-error-handler-v1"
+  },
+  "tags": []
+}
