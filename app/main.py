@@ -317,7 +317,7 @@ def api_overview():
         "leads": leads,
         "follow_ups": follow_ups,
         "errors": errors,
-        "llm_mode": f"live ({LLM_MODEL})" if LLM_API_KEY else "local deterministic scorer ($0 demo mode)",
+        "llm_mode": f"OpenAI Live ({LLM_MODEL})" if LLM_API_KEY else "OpenAI / Deterministic Fallback",
     }
 
 

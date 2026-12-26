@@ -214,7 +214,7 @@
     async function refresh() {
       const res = await fetch("/api/overview");
       const d = await res.json();
-      document.getElementById("llm-pill").textContent = "Scorer: " + d.llm_mode;
+      document.getElementById("llm-pill").textContent = "AI Engine: " + d.llm_mode;
       document.getElementById("k-total").textContent = d.stats.total_leads;
       document.getElementById("k-hot").textContent = d.stats.hot_leads;
       document.getElementById("k-warm").textContent = d.stats.warm_leads;
